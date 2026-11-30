@@ -376,6 +376,7 @@ textarea.bhtext{margin-top:6px;min-height:150px;font-size:15px;line-height:1.55}
 .sumtbl.top td:first-child{width:28px;text-align:center;color:var(--muted)}
 .sumtop .sumtbl{background:var(--surface)}
 .sumrow .sumtbl{flex:1}
+.avatar{display:inline-grid;place-items:center;border-radius:50%;background:var(--c);color:#fff;font-weight:800;flex:none;font-family:var(--display)}
 .transcript{white-space:pre-wrap;font-size:13.5px;line-height:1.55;padding:14px;max-height:420px;overflow:auto;margin-top:6px}
 
 /* ---------- Modal / Toast ---------- */
@@ -515,16 +516,27 @@ const P = {
 const ic = (n, s = 20, sw = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 const thinking = (t = "denkt nach") => `<span class="thinking"><i></i><i></i><i></i>&nbsp;${t}</span>`;
 
+/* ---------- Benutzer (Profile) ---------- */
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const PCOLORS = ["#4f46e5","#0d9488","#e11d48","#d97706","#7c3aed","#2563eb"];
+let PROFILES = (() => { try { return JSON.parse(lsGet("sg-profiles") || "null"); } catch { return null; } })();
+if (!Array.isArray(PROFILES) || !PROFILES.length){ PROFILES = [{id:"lukas", name:"Lukas", color:PCOLORS[0]}, {id:"jannik", name:"Jannik", color:PCOLORS[1]}]; lsSet("sg-profiles", JSON.stringify(PROFILES)); }
+const PROFILE = PROFILES.find(p => p.id === lsGet("sg-profile")) || PROFILES[0];
+const dbNameOf = id => id === "lukas" ? "schulgehirn" : "schulgehirn-" + id;
+const firstName = () => (S.me?.name || PROFILE.name || "").split(" ")[0] || PROFILE.name;
+function switchProfile(id){ if (id === PROFILE.id){ closeModal(); return; } flushSaves(); lsSet("sg-profile", id); location.reload(); }
+
 /* ---------- State & Storage ---------- */
 const S = {view:"home", subjectId:null, topicId:"all", filter:"all", query:"", openId:null, dtab:"learn", tool:null, qOpen:-1,
-  subjects:[], items:[], timetable:[], chat:[], asking:false, askScope:"all", lseg:"ueben", live:{}, lastBackup:0, warn:"", addTarget:null, gkey:"", gmodel:"", me:{name:"Lukas St.", klasse:"IT62"}, bh:{}};
+  subjects:[], items:[], timetable:[], chat:[], asking:false, askScope:"all", lseg:"ueben", live:{}, lastBackup:0, warn:"", addTarget:null, gkey:"", gmodel:"", me:PROFILE.id === "lukas" ? {name:"Lukas St.", klasse:"IT62"} : {name:PROFILE.name, klasse:PROFILE.klasse || ""}, bh:{}};
 const deDate = () => new Date().toLocaleDateString("de-DE", {day:"2-digit", month:"2-digit", year:"numeric"});
 const personal = () => `Persönliche Angaben des Schülers (IMMER so eintragen, wenn es auf der Seite Felder/Linien dafür gibt, z. B. "Name:", "Klasse:", "Datum:"): Name = "${S.me.name}", Klasse = "${S.me.klasse}", Datum = "${deDate()}".`;
 let db = null, idbOK = true;
 const mem = {subjects:new Map(), items:new Map(), blobs:new Map(), meta:new Map()};
 function openDB(){
   return new Promise((res, rej) => {
-    const r = indexedDB.open("schulgehirn", 1);
+    const r = indexedDB.open(dbNameOf(PROFILE.id), 1);
     r.onupgradeneeded = () => { const d = r.result; ["subjects","items","blobs"].forEach(n => d.createObjectStore(n, {keyPath:"id"})); d.createObjectStore("meta", {keyPath:"k"}); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked"));
   });
@@ -715,7 +727,7 @@ const TITLES = {home:"Heute", subjects:"Mappen", learn:"Lernen", bericht:"Berich
 function renderShell(){
   $("#tabIn").innerHTML = NAV.map(([v, i, l]) => `<button data-act="go" data-v="${v}" class="${S.view === v ? "on" : ""}">${ic(i, 23, S.view === v ? 2.2 : 1.8)}${l}</button>`).join("");
   const openTasks = S.items.filter(i => i.type === "task" && !i.done).length;
-  $("#side").innerHTML = `<div class="brand"><img src="icon-192.png" alt="">Schul-Gehirn</div>
+  $("#side").innerHTML = `<div class="brand"><img src="icon-192.png" alt="">Schul-Gehirn</div><button class="snav" data-act="profiles" style="margin-bottom:8px;background:var(--surface2)">${avatar(PROFILE, 26)}<span style="color:var(--text)">${esc(PROFILE.name)}</span><span class="sp"></span><span class="faint" style="font-size:12px">wechseln</span></button>
     ${NAV.map(([v, i, l]) => `<button class="snav ${S.view === v ? "on" : ""}" data-act="go" data-v="${v}">${ic(i, 19)}${l}${v === "tasks" && openTasks ? `<span class="sp"></span><span class="badge">${openTasks}</span>` : ""}</button>`).join("")}
     <button class="snav ${S.view === "search" ? "on" : ""}" data-act="go" data-v="search">${ic("search", 19)}Suche</button>
     <div class="slabel">Mappen</div>
@@ -725,7 +737,7 @@ function renderShell(){
     <div class="slabel" style="padding-top:12px">KI</div>
     <div style="padding:0 10px;font-size:13px" class="muted">${AI.on ? `<span style="color:var(--ok)">●</span> aktiv${SAMPLE ? " (Claude)" : " (Gemini)"}` : `<button class="btn sm soft" data-act="go" data-v="more">KI einrichten</button>`}</div>`;
   const v = S.view;
-  $("#appbarIn").innerHTML = `<div class="ttl mobbrand"><img src="icon-192.png" alt="">Schul-Gehirn</div><div class="ttl deskttl">${v === "subjects" ? "Mappen" : ""}</div><div class="sp"></div>${syncDot()}${v !== "search" ? `<button class="icbtn" data-act="go" data-v="search" aria-label="Suchen">${ic("search", 21)}</button>` : ""}`;
+  $("#appbarIn").innerHTML = `<div class="ttl mobbrand"><img src="icon-192.png" alt="">Schul-Gehirn</div><div class="ttl deskttl">${v === "subjects" ? "Mappen" : ""}</div><div class="sp"></div>${syncDot()}<button class="icbtn" data-act="profiles" aria-label="Benutzer wechseln" title="Benutzer: ${esc(PROFILE.name)}">${avatar(PROFILE, 30)}</button>${v !== "search" ? `<button class="icbtn" data-act="go" data-v="search" aria-label="Suchen">${ic("search", 21)}</button>` : ""}`;
   $("#fab").innerHTML = ic("plus", 26, 2.4);
   $("#fab").style.display = ["home","subjects","tasks"].includes(v) ? "" : "none";
 }
@@ -793,8 +805,9 @@ function nextSchoolDay(){
 }
 function vHome(){
   const hr = new Date().getHours();
-  let h = `<div class="pagehead"><div class="k">${new Date().toLocaleDateString("de-DE", {weekday:"long", day:"numeric", month:"long"})}</div><h1>${hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend"}, Lukas</h1></div>
+  let h = `<div class="pagehead"><div class="k">${new Date().toLocaleDateString("de-DE", {weekday:"long", day:"numeric", month:"long"})}</div><h1>${hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend"}, ${esc(firstName())}</h1></div>
   ${installBanner()}
+  ${!S.subjects.length ? `<div class="notice">${ic("folder", 22)}<div><b>Hallo ${esc(firstName())}, richte kurz deine Fächer ein</b><small>Eigene Mappen anlegen oder die von ${esc((PROFILES.find(p => p.id !== PROFILE.id) || {}).name || "jemand anderem")} übernehmen</small></div><button class="btn sm primary" data-act="go" data-v="subjects">Los</button></div>` : ""}
   <div class="qa"><button data-act="cam">${ic("camera", 24)}Scannen</button><button data-act="files">${ic("upload", 24)}Hochladen</button><button data-act="newtask">${ic("tasks", 24)}Aufgabe</button><button data-act="newnote">${ic("note", 24)}Notiz</button></div>`;
 
   const nd = nextSchoolDay();
@@ -835,7 +848,7 @@ function binderList(){ const l = [...allSubjects()]; if (S.items.some(i => i.sub
 const FILTERS = [["all","Alles"],["test","Tests"],["blatt","Blätter"],["aufgaben","Aufgabenblätter"],["klausur","Klausuren"],["task","To-dos"],["note","Notizen"]];
 function vBinder(){
   const list = binderList();
-  if (!list.length) return `<div class="card empty" style="margin-top:20px">Noch keine Mappe.<br><br><button class="btn primary" data-act="newSub">Mappe anlegen</button></div>`;
+  if (!list.length) return `<div class="card empty" style="margin-top:20px">${ic("folder", 34, 1.5)}Noch keine Mappe.<br><br><button class="btn primary" data-act="newSub">${ic("plus", 16)}Mappe anlegen</button>${PROFILES.filter(p => p.id !== PROFILE.id).map(p => `<br><br><button class="btn" data-act="copySubs" data-id="${p.id}">Fächer & Stundenplan von ${esc(p.name)} übernehmen</button>`).join("")}</div>`;
   if (!S.subjectId || !list.find(x => x.id === S.subjectId)){ S.subjectId = list[0].id; S.topicId = "all"; }
   const s = subj(S.subjectId), topics = topicsOf(s);
   if (S.topicId !== "all" && !topics.find(t => t.id === S.topicId)) S.topicId = "all";
@@ -954,7 +967,7 @@ function vMore(){
   const lb = S.lastBackup ? new Date(S.lastBackup).toLocaleDateString("de-DE") : "noch nie";
   const tt = [...S.timetable].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
   return `<div class="pagehead"><h1>Mehr</h1><p>${S.items.length} Einträge · ${docs().length} Dokumente</p></div>
-  ${syncSection()}${installSection()}
+  ${usersSection()}${syncSection()}${installSection()}
   <div class="h-sec"><h2>Meine Angaben</h2></div><div class="card pad">
     <p class="muted" style="margin:0;font-size:13.5px">Wird beim Ausfüllen automatisch bei Name, Klasse und Datum eingetragen.</p>
     <div class="grid2"><label class="f">Name<input id="meName" value="${esc(S.me.name)}"></label><label class="f">Klasse<input id="meKlasse" value="${esc(S.me.klasse)}"></label></div></div>
@@ -1585,7 +1598,7 @@ function testRow(it){
 function testContext(it, max = 30000){
   const s = subj(it.subjectId), tp = topicsOf(s).find(t => t.id === it.topicId);
   let c = `Test/Klausur: "${it.title || "Test"}" im Fach ${s.short}${s.full ? " – " + s.full : ""}${tp ? ", Thema/Unterordner: " + tp.name : ""}.${it.examDate ? " Termin: " + it.examDate + "." : ""}\n`;
-  c += `DAS HAT DIE LEHRERIN ANGESAGT (das muss Lukas können):\n"""\n${(it.goals || "").slice(0, 6000)}\n"""\n`;
+  c += `DAS HAT DIE LEHRERIN ANGESAGT (das muss ${firstName()} können):\n"""\n${(it.goals || "").slice(0, 6000)}\n"""\n`;
   if (it.themen?.length) c += `Themenliste: ${it.themen.map(t => t.titel + (t.ok ? " (sitzt)" : "")).join("; ")}\n`;
   // passende Unterlagen aus derselben Mappe (bzw. demselben Unterordner) als Wissensbasis
   const rel = S.items.filter(i => i.subjectId === it.subjectId && i.id !== it.id && (i.type === "sheet" || i.type === "note") && (!it.topicId || !i.topicId || i.topicId === it.topicId)).sort((a, b) => b.updated - a.updated);
@@ -1604,7 +1617,7 @@ async function aiTestPlan(it){
   if (!(it.goals || "").trim()){ toast("Schreib erst rein, was die Lehrerin gesagt hat"); $('#detail textarea[data-f="goals"]')?.focus(); return; }
   const key = "plan-" + it.id; S.live[key] = ""; renderDetail();
   try {
-    const r = await AI.json(`${TUTOR}\n\n${testContext(it)}\nHeute ist ${DAYS[new Date().getDay()]}, ${today()}.
+    const r = await AI.json(`${TUTOR()}\n\n${testContext(it)}\nHeute ist ${DAYS[new Date().getDay()]}, ${today()}.
 Zerlege die Angaben der Lehrerin in einzelne Lernthemen (genau das, was im Test drankommt – nichts weglassen, nichts erfinden) und mach einen realistischen Lernplan${it.examDate ? ` bis zum Test am ${it.examDate}` : " für die nächsten Tage"}.
 Antworte NUR mit JSON: {"themen":[{"titel":"kurzer Thementitel","was":"1 Satz: was genau ich dazu können muss"}],"plan":"Lernplan als Markdown: pro Tag eine Zeile mit 1–3 konkreten Punkten (z. B. '**Mo 24.11.:** Thema X erklären lassen + Quiz'), am Vortag Wiederholung + Probetest"}`);
     const old = it.themen || [];
@@ -1618,7 +1631,7 @@ Antworte NUR mit JSON: {"themen":[{"titel":"kurzer Thementitel","was":"1 Satz: w
 }
 async function aiTopicExplain(it, i){
   const t = it.themen[i];
-  try { t.explain = await streamAI(`tx-${it.id}-${i}`, `${TUTOR}\n\n${testContext(it, 20000)}\nErklär mir das Thema „${t.titel}“ (${t.was}) so, dass ich es im Test sicher kann:
+  try { t.explain = await streamAI(`tx-${it.id}-${i}`, `${TUTOR()}\n\n${testContext(it, 20000)}\nErklär mir das Thema „${t.titel}“ (${t.was}) so, dass ich es im Test sicher kann:
 ### Kurz erklärt
 (einfach, 3–6 Sätze, Fachbegriffe **fett**)
 ### Beispiel
@@ -1657,8 +1670,8 @@ async function aiGradeTest(it){
     let bew = [], fazit = "", wied = [];
     const answered = open.filter(x => String(T.antworten[x.i] || "").trim());
     if (answered.length || open.length){
-      const r = await AI.json(`${TUTOR}\n\n${testContext(it, 12000)}\nBewerte die offenen Antworten aus Lukas' Probetest fair wie seine Lehrerin.
-${open.map(x => `Frage ${x.i + 1} (${x.q.punkte} P., Thema: ${x.q.thema}): ${x.q.frage}\nMusterlösung: ${x.q.musterloesung}\nAntwort von Lukas: """${String(T.antworten[x.i] || "").slice(0, 3000) || "(keine Antwort)"}"""`).join("\n\n")}
+      const r = await AI.json(`${TUTOR()}\n\n${testContext(it, 12000)}\nBewerte die offenen Antworten aus ${firstName()}s Probetest fair wie seine Lehrerin.
+${open.map(x => `Frage ${x.i + 1} (${x.q.punkte} P., Thema: ${x.q.thema}): ${x.q.frage}\nMusterlösung: ${x.q.musterloesung}\nAntwort von ${firstName()}: """${String(T.antworten[x.i] || "").slice(0, 3000) || "(keine Antwort)"}"""`).join("\n\n")}
 Multiple-Choice-Ergebnis: ${T.fragen.map((q, i) => q.typ === "mc" ? `Frage ${i + 1} (${q.thema}) ${T.antworten[i] === q.richtig ? "richtig" : "falsch"}` : "").filter(Boolean).join("; ")}
 Antworte NUR mit JSON: {"bewertungen":[{"nr":Fragennummer,"punkte":erreichte Punkte,"feedback":"2–4 Sätze: was gut war, was fehlt, wie es richtig wäre"}],"fazit":"2–3 ermutigende Sätze zum Gesamtstand","wiederholen":["Themen, die er nochmal lernen muss"]}`);
       bew = r?.bewertungen || []; fazit = String(r?.fazit || ""); wied = (r?.wiederholen || []).map(String);
@@ -2022,13 +2035,13 @@ function openVideo(script, color){
 }
 function closeVideo(){ stopVideo(); $("#video").hidden = true; $("#video").innerHTML = ""; document.body.style.overflow = ""; }
 function videoPrompt(thema, ctx){
-  return `${TUTOR}\n\n${ctx}\nSchreib das Drehbuch für ein kurzes ERKLÄRVIDEO (ca. 2 Minuten) zum Thema „${thema}“, damit Lukas es sich richtig gut merkt und im Test eine 1 schreibt.
-Im Video erklären zwei Figuren an einer Tafel im Dialog: "lea" = Frau Lea, eine freundliche, witzige Berufsschullehrerin, und "max" = Max, ein Azubi wie Lukas, der die Fragen stellt, die Lukas auch hätte, und Dinge mit eigenen Worten wiederholt.
+  return `${TUTOR()}\n\n${ctx}\nSchreib das Drehbuch für ein kurzes ERKLÄRVIDEO (ca. 2 Minuten) zum Thema „${thema}“, damit ${firstName()} es sich richtig gut merkt und im Test eine 1 schreibt.
+Im Video erklären zwei Figuren an einer Tafel im Dialog: "lea" = Frau Lea, eine freundliche, witzige Berufsschullehrerin, und "max" = Max, ein Azubi wie ${firstName()}, der die Fragen stellt, die ${firstName()} auch hätte, und Dinge mit eigenen Worten wiederholt.
 Aufbau (7–9 Szenen):
 1. "titel": Einstieg mit Aufhänger aus dem Azubi-Alltag.
 2.–6. Stoff Schritt für Schritt mit "punkt", mindestens einem "beispiel" (konkreter Fall aus Betrieb/Alltag) und, wenn es passt, einem "vergleich" (zwei Begriffe gegenüberstellen).
 7. "merksatz": Eselsbrücke oder Merksatz, der hängen bleibt.
-8. "frage": Kontrollfrage wie im Test (Frau Lea fragt Lukas direkt, danach kommt eine Denkpause) mit "antwort".
+8. "frage": Kontrollfrage wie im Test (Frau Lea fragt ${firstName()} direkt, danach kommt eine Denkpause) mit "antwort".
 9. "punkt" mit Überschrift "Zusammenfassung": die 3 wichtigsten Punkte.
 Regeln: Tafeltext kurz (Stichpunkte max. 7 Wörter, Fachbegriffe **fett**). Dialog natürlich, locker, kurze Sätze (max. 2 Sätze pro Zeile), 2–4 Zeilen pro Szene, fachlich 100 % korrekt. Bei "frage": erste Zeile = Frau Lea stellt die Frage, danach Zeilen mit der Auflösung.
 Antworte NUR mit JSON: {"titel":"Videotitel","szenen":[{"typ":"titel|punkt|beispiel|vergleich|merksatz|frage","ueberschrift":"...","stichpunkte":["..."],"links":{"titel":"","punkte":[""]},"rechts":{"titel":"","punkte":[""]},"antwort":"nur bei frage","symbol":"vertrag|geld|waage|paket|haus|person|firma|idee|warnung|haken|uhr|buch|rechner|ziel|computer|netzwerk|liste","dialog":[{"wer":"lea|max","text":"..."}]}]}`;
@@ -2047,14 +2060,14 @@ async function makeVideo(key, thema, ctx){
   finally { delete S.live[key]; }
 }
 function videoPromptAll(it){
-  return `${TUTOR}\n\n${testContext(it, 40000)}\nSchreib das Drehbuch für EIN zusammenhängendes ERKLÄRVIDEO (ca. 5–8 Minuten), das ALLES abdeckt und beantwortet, was die Lehrerin für diesen Test erwartet – auf Grundlage der Blätter und Notizen aus der Mappe. Ziel: Lukas versteht alles, merkt es sich und schreibt eine 1.
-Im Video erklären zwei Figuren an einer Tafel im Dialog: "lea" = Frau Lea, freundliche, witzige Berufsschullehrerin; "max" = Max, ein Azubi wie Lukas, der nachfragt und Dinge mit eigenen Worten wiederholt.
+  return `${TUTOR()}\n\n${testContext(it, 40000)}\nSchreib das Drehbuch für EIN zusammenhängendes ERKLÄRVIDEO (ca. 5–8 Minuten), das ALLES abdeckt und beantwortet, was die Lehrerin für diesen Test erwartet – auf Grundlage der Blätter und Notizen aus der Mappe. Ziel: ${firstName()} versteht alles, merkt es sich und schreibt eine 1.
+Im Video erklären zwei Figuren an einer Tafel im Dialog: "lea" = Frau Lea, freundliche, witzige Berufsschullehrerin; "max" = Max, ein Azubi wie ${firstName()}, der nachfragt und Dinge mit eigenen Worten wiederholt.
 Aufbau:
 1. "titel": Einstieg – worum geht es im Test, Überblick über alle Themen (als Stichpunkte).
 2. Für JEDES angesagte Thema der Reihe nach 1–3 Szenen ("punkt", "beispiel", "vergleich"), jeweils mit "kapitel" = Thementitel. Nutze die Inhalte, Begriffe und Beispiele von den Blättern aus der Mappe.
 3. Für die wichtigsten Aufgaben/Fragen von den Blättern eine Szene "aufgabe": "ueberschrift" = die Aufgabe (kurz), erste Dialogzeile = Frau Lea liest sie vor, danach die Lösung erklärt; "antwort" = Musterlösung in 1–2 Sätzen.
 4. "merksatz": eine Eselsbrücke pro schwierigem Thema (insgesamt 2–3).
-5. 2–3 Szenen "frage": typische Testfragen, Frau Lea fragt Lukas direkt, dann Auflösung; mit "antwort".
+5. 2–3 Szenen "frage": typische Testfragen, Frau Lea fragt ${firstName()} direkt, dann Auflösung; mit "antwort".
 6. Zum Schluss "punkt" mit Überschrift "Das musst du für eine 1 können": die 5 wichtigsten Punkte.
 Regeln: insgesamt 14–22 Szenen. Tafeltext kurz (Stichpunkte max. 7 Wörter, Fachbegriffe **fett**). Dialog natürlich, locker, kurze Sätze (max. 2 Sätze pro Zeile), 2–4 Zeilen pro Szene, fachlich 100 % korrekt, nichts erfinden, was nicht zum Stoff gehört.
 Antworte NUR mit JSON: {"titel":"Videotitel","szenen":[{"typ":"titel|punkt|beispiel|vergleich|aufgabe|merksatz|frage","kapitel":"Thema","ueberschrift":"...","stichpunkte":["..."],"links":{"titel":"","punkte":[""]},"rechts":{"titel":"","punkte":[""]},"antwort":"bei aufgabe/frage","symbol":"vertrag|geld|waage|paket|haus|person|firma|idee|warnung|haken|uhr|buch|rechner|ziel|computer|netzwerk|liste","dialog":[{"wer":"lea|max","text":"..."}]}]}`;
@@ -2078,7 +2091,7 @@ async function docVideo(it){
 
 /* ---------- Synchronisierung PC ↔ Handy über ein privates GitHub-Repo ---------- */
 const SYNC = {cfg:null, busy:false, last:0, err:"", timer:null, again:false, applying:false, deleted:{}, metaTs:{}};
-const SYNC_REPO = "schulgehirn-daten", SYNC_META = ["timetable", "me", "gkey", "bh"];
+const SYNC_REPO = PROFILE.id === "lukas" ? "schulgehirn-daten" : "schulgehirn-daten-" + PROFILE.id, SYNC_META = ["timetable", "me", "gkey", "bh"];
 const canSync = () => !window.claude && (location.protocol === "https:" || location.hostname === "localhost");
 // jede lokale Änderung merken → automatisch synchronisieren
 {
@@ -2520,6 +2533,43 @@ async function exportSummaryPdf(it){
   } catch (e){ console.error(e); unbusy(); toast("PDF konnte nicht erstellt werden"); }
 }
 
+/* ---------- Benutzer-Verwaltung ---------- */
+const avatar = (p, size = 32) => `<span class="avatar" style="--c:${p.color || PCOLORS[0]};width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px">${esc((p.name || "?").slice(0, 1).toUpperCase())}</span>`;
+function profileDialog(){
+  openModal(`<h3>Wer lernt gerade?</h3><p class="sub">Jeder Benutzer hat eigene Mappen, Tests, Berichtsheft und Einstellungen.</p>
+    ${PROFILES.map(p => `<button class="opt-row" data-act="pickProfile" data-id="${p.id}">${avatar(p, 42)}<span><b>${esc(p.name)}</b><small>${p.id === PROFILE.id ? "gerade aktiv" : "wechseln"}</small></span>${p.id === PROFILE.id ? `<span class="sp"></span><span class="badge ok">${ic("check", 13, 3)}aktiv</span>` : ""}</button>`).join("")}
+    <button class="opt-row" data-act="newProfile"><span class="ib">${ic("plus", 20)}</span><span><b>Neuer Benutzer</b><small>z. B. für Geschwister oder Freunde</small></span></button>`);
+}
+function newProfileDialog(){
+  openModal(`<h3>Neuer Benutzer</h3><label class="f">Name<input id="npName" placeholder="Vorname" enterkeyhint="done"></label>
+    <label class="chk"><input type="checkbox" id="npCopy"> Fächer & Stundenplan von ${esc(PROFILE.name)} übernehmen</label>
+    <div class="mact"><button class="btn" data-act="mclose">Abbrechen</button><button class="btn primary" data-act="npSave">Anlegen & wechseln</button></div>`);
+  setTimeout(() => $("#npName")?.focus(), 60);
+}
+function copyFromProfile(srcId){
+  return new Promise(res => {
+    let r; try { r = indexedDB.open(dbNameOf(srcId), 1); } catch { res(null); return; }
+    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
+    r.onerror = () => res(null);
+    r.onsuccess = async () => {
+      const d = r.result; if (!d.objectStoreNames.contains("subjects")){ d.close(); res(null); return; }
+      try { const t = d.transaction(["subjects","meta"]), subs = await rq(t.objectStore("subjects").getAll()), tt = (await rq(t.objectStore("meta").get("timetable")))?.v || [];
+        d.close(); res({subjects:subs.map(x => ({...x, topics:[], updated:Date.now()})), timetable:tt}); } catch { d.close(); res(null); }
+    };
+  });
+}
+async function importSubjectsFrom(srcId){
+  const data = await copyFromProfile(srcId);
+  if (!data?.subjects?.length){ toast("Dort gibt es noch keine Fächer"); return; }
+  for (const x of data.subjects){ if (!S.subjects.find(y => y.id === x.id)){ S.subjects.push(x); await store.put("subjects", x); } }
+  if (!S.timetable.length){ S.timetable = data.timetable.map(l => ({...l})); await saveTT(); }
+  toast(`${data.subjects.length} Fächer übernommen`); render();
+}
+function usersSection(){
+  return `<div class="h-sec"><h2>Benutzer</h2></div><div class="card">${PROFILES.map(p => `<div class="row">${avatar(p, 34)}<div class="main"><div class="t">${esc(p.name)}${p.id === PROFILE.id ? ` <span class="badge ok" style="margin-left:4px">aktiv</span>` : ""}</div><div class="s">eigene Mappen, Tests & Berichtsheft</div></div>${p.id !== PROFILE.id ? `<button class="btn sm" data-act="pickProfile" data-id="${p.id}">Wechseln</button>` : `<button class="btn sm ghost" data-act="renameProfile" data-id="${p.id}" aria-label="Umbenennen">${ic("edit", 15)}</button>`}${p.id !== PROFILE.id && p.id !== "lukas" ? `<button class="icbtn" data-act="delProfile" data-id="${p.id}" aria-label="Benutzer löschen" style="color:var(--bad)">${ic("trash", 17)}</button>` : ""}</div>`).join("")}
+    <button class="row" data-act="newProfile">${ic("plus", 20)}<div class="main"><div class="t">Neuer Benutzer</div></div></button></div>`;
+}
+
 /* ---------- Image processing ---------- */
 const canvasBlob = (c, q = .86) => new Promise(r => c.toBlob(r, "image/jpeg", q));
 function makeThumb(c){ const w = 300, s = w / c.width, t = document.createElement("canvas"); t.width = w; t.height = Math.round(c.height * s); t.getContext("2d").drawImage(c, 0, 0, t.width, t.height); return t.toDataURL("image/jpeg", .7); }
@@ -2642,7 +2692,7 @@ function docContext(it, max = 30000){
   if (it.text) c += `Eigene Notizen des Schülers:\n${it.text.slice(0, 4000)}\n`;
   return c;
 }
-const TUTOR = `Du bist ein geduldiger, motivierender Nachhilfelehrer für Lukas, einen Azubi an einer deutschen Berufsschule. Sprich ihn mit "du" an, erkläre einfach und konkret, nutze Beispiele aus Betrieb und Alltag, und formatiere mit kurzen Absätzen, **fett** für Schlüsselbegriffe und Aufzählungen. Antworte auf Deutsch.`;
+const TUTOR = () => `Du bist ein geduldiger, motivierender Nachhilfelehrer für ${firstName()}, einen Azubi an einer deutschen Berufsschule. Sprich ihn mit "du" an, erkläre einfach und konkret, nutze Beispiele aus Betrieb und Alltag, und formatiere mit kurzen Absätzen, **fett** für Schlüsselbegriffe und Aufzählungen. Antworte auf Deutsch.`;
 async function pageImages(it, n){ const out = []; for (const p of (it.pages || []).slice(0, n)){ const b = await getBlob(p); if (b) out.push(b); } return out; }
 async function aiAnalyze(it, quiet = false){
   const useText = !!(it.pdfText && it.transcript && it.transcript.length > 300);
@@ -2688,7 +2738,7 @@ Regeln: "aufgaben" enthält ALLE Aufgaben/Fragen auf dem Dokument (bei reinen In
 async function aiExplain(it, again = false){
   S.tool = "explain"; const key = "ex-" + it.id;
   const imgs = !it.transcript && AI.vision ? await pageImages(it, Math.min(AI.maxImgs, 4)) : [];
-  const prompt = `${TUTOR}\n\n${docContext(it)}\n${imgs.length ? "Die Bilder zeigen das Dokument.\n" : ""}Erklär mir den Inhalt dieses Dokuments so, dass ich ihn wirklich verstehe${again ? " – diesmal ANDERS als üblich: mit einer Alltags-Analogie und noch einfacher" : ""}. Aufbau:
+  const prompt = `${TUTOR()}\n\n${docContext(it)}\n${imgs.length ? "Die Bilder zeigen das Dokument.\n" : ""}Erklär mir den Inhalt dieses Dokuments so, dass ich ihn wirklich verstehe${again ? " – diesmal ANDERS als üblich: mit einer Alltags-Analogie und noch einfacher" : ""}. Aufbau:
 ### Worum geht's?
 (2–3 Sätze)
 ### Das musst du verstehen
@@ -2715,7 +2765,7 @@ async function aiQuiz(it){
 async function aiSheet(it){
   busy("Lernzettel wird geschrieben…");
   try {
-    const t = await AI.text(`${TUTOR}\n\n${docContext(it)}\nSchreib mir einen kompakten Lernzettel (max. 1 Seite) zu diesem Dokument: Überschriften mit ###, Stichpunkte, Definitionen fett, ggf. Schema/Formeln, am Ende "Merke:" mit den 3 wichtigsten Sätzen. Kein Vorwort.`);
+    const t = await AI.text(`${TUTOR()}\n\n${docContext(it)}\nSchreib mir einen kompakten Lernzettel (max. 1 Seite) zu diesem Dokument: Überschriften mit ###, Stichpunkte, Definitionen fett, ggf. Schema/Formeln, am Ende "Merke:" mit den 3 wichtigsten Sätzen. Kein Vorwort.`);
     const n = newItem("note", {title:"Lernzettel: " + it.title, text:t, subjectId:it.subjectId, topicId:it.topicId || "", fromId:it.id}); await saveItem(n);
     unbusy(); toast("Lernzettel als Notiz gespeichert"); openItem(n.id);
   } catch (e){ unbusy(); const m = aiErr(e); if (m) toast(m); }
@@ -2725,7 +2775,7 @@ async function aiCheck(it, i){
   if (!q.answer || !q.answer.trim()){ toast("Schreib erst deine Antwort rein"); return; }
   S.live[key] = ""; refresh();
   try {
-    const r = await AI.json(`${TUTOR}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}${q.punkte ? ` (${q.punkte} Punkte)` : ""}:\n${q.frage}\n\nAntwort des Schülers:\n"""\n${q.answer.slice(0, 6000)}\n"""\n\nBewerte die Antwort fair wie ein Berufsschullehrer. Antworte NUR mit JSON:
+    const r = await AI.json(`${TUTOR()}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}${q.punkte ? ` (${q.punkte} Punkte)` : ""}:\n${q.frage}\n\nAntwort des Schülers:\n"""\n${q.answer.slice(0, 6000)}\n"""\n\nBewerte die Antwort fair wie ein Berufsschullehrer. Antworte NUR mit JSON:
 {"bewertung":"richtig | teilweise | falsch","punkte":${q.punkte ? "erreichte Punkte als Zahl" : "null"},"feedback":"3–6 Sätze an den Schüler: was schon gut ist, was fehlt oder falsch ist und warum, und ein konkreter Denkanstoß. Verrate die komplette Musterlösung NUR, wenn die Antwort schon richtig ist."}`);
     const b = String(r?.bewertung || "").toLowerCase();
     q.status = b.startsWith("richtig") ? "richtig" : b.startsWith("teil") ? "teilweise" : "falsch";
@@ -2738,20 +2788,20 @@ async function aiCheck(it, i){
 }
 async function aiHint(it, i){
   const q = it.questions[i];
-  try { q.hint = await streamAI(`hint-${it.id}-${i}`, `${TUTOR}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}: ${q.frage}\n${q.answer ? `Bisheriger Versuch des Schülers: ${q.answer.slice(0, 2000)}\n` : ""}\nGib mir NUR einen kurzen Tipp (2–3 Sätze), der mich in die richtige Richtung bringt – NICHT die Lösung verraten.`); await saveItem(it); }
+  try { q.hint = await streamAI(`hint-${it.id}-${i}`, `${TUTOR()}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}: ${q.frage}\n${q.answer ? `Bisheriger Versuch des Schülers: ${q.answer.slice(0, 2000)}\n` : ""}\nGib mir NUR einen kurzen Tipp (2–3 Sätze), der mich in die richtige Richtung bringt – NICHT die Lösung verraten.`); await saveItem(it); }
   catch (e){ const m = aiErr(e); if (m) toast(m); }
   refresh();
 }
 async function aiSolution(it, i){
   const q = it.questions[i];
-  try { q.solution = await streamAI(`sol-${it.id}-${i}`, `${TUTOR}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}${q.punkte ? ` (${q.punkte} Punkte)` : ""}: ${q.frage}\n\nErklär mir die Lösung Schritt für Schritt: erst kurz die Idee/das Vorgehen, dann die Schritte (mit Rechenweg bzw. Begründung), dann die fertige Musterlösung so, wie man sie in der Prüfung aufschreiben würde. Am Ende "**Merke:**" mit einem Satz.`); await saveItem(it); }
+  try { q.solution = await streamAI(`sol-${it.id}-${i}`, `${TUTOR()}\n\n${docContext(it, 15000)}\nAufgabe ${q.nr}${q.punkte ? ` (${q.punkte} Punkte)` : ""}: ${q.frage}\n\nErklär mir die Lösung Schritt für Schritt: erst kurz die Idee/das Vorgehen, dann die Schritte (mit Rechenweg bzw. Begründung), dann die fertige Musterlösung so, wie man sie in der Prüfung aufschreiben würde. Am Ende "**Merke:**" mit einem Satz.`); await saveItem(it); }
   catch (e){ const m = aiErr(e); if (m) toast(m); }
   refresh();
 }
 async function aiDocChat(it, text){
   if (!text.trim() || S.live["dc-" + it.id] !== undefined) return;
   it.chat = it.chat || []; it.chat.push({role:"user", content:text.trim()}); it.chat.push({role:"assistant", content:""});
-  const turns = [{role:"user", content:`${TUTOR}\n\n${docContext(it)}${(it.questions || []).length ? "\nAufgaben auf dem Dokument:\n" + it.questions.map(q => `${q.nr}) ${q.frage}`).join("\n").slice(0, 8000) : ""}\n\nBeantworte meine Fragen zu diesem Dokument.`}, {role:"assistant", content:"Klar, frag einfach!"}, ...it.chat.slice(0, -1).slice(-14)];
+  const turns = [{role:"user", content:`${TUTOR()}\n\n${docContext(it)}${(it.questions || []).length ? "\nAufgaben auf dem Dokument:\n" + it.questions.map(q => `${q.nr}) ${q.frage}`).join("\n").slice(0, 8000) : ""}\n\nBeantworte meine Fragen zu diesem Dokument.`}, {role:"assistant", content:"Klar, frag einfach!"}, ...it.chat.slice(0, -1).slice(-14)];
   try { it.chat[it.chat.length - 1].content = await streamAI("dc-" + it.id, turns); }
   catch (e){ it.chat[it.chat.length - 1].content = (e.text ? e.text + "\n\n" : "") + "⚠️ " + (aiErr(e) || "Abgebrochen"); }
   it.chat = it.chat.slice(-30); await saveItem(it); refresh();
@@ -2777,7 +2827,7 @@ async function askSend(q){
   if (!AI.on || !q.trim()) return;
   if (S.asking){ ctrls.gchat?.abort(); return; }
   S.asking = true; S.chat.push({role:"user", content:q.trim()}); S.chat.push({role:"assistant", content:""}); render(); scrollEnd();
-  const rules = `${TUTOR} Du bist sein persönliches "Schul-Gehirn" und kennst seine gespeicherten Unterlagen (unten). Stütze dich darauf; wenn du dich auf einen Eintrag beziehst, schreib seine Kennung exakt so: [[id]] – daraus wird ein Link. Steht etwas nicht in den Unterlagen, sag das ehrlich und hilf mit Fachwissen. Bei Abfragen: erst Fragen, Lösungen am Ende.\n\n` + buildContext(S.askScope);
+  const rules = `${TUTOR()} Du bist sein persönliches "Schul-Gehirn" und kennst seine gespeicherten Unterlagen (unten). Stütze dich darauf; wenn du dich auf einen Eintrag beziehst, schreib seine Kennung exakt so: [[id]] – daraus wird ein Link. Steht etwas nicht in den Unterlagen, sag das ehrlich und hilf mit Fachwissen. Bei Abfragen: erst Fragen, Lösungen am Ende.\n\n` + buildContext(S.askScope);
   const turns = [{role:"user", content:rules}, {role:"assistant", content:"Alles klar, ich kenne jetzt deine Unterlagen. Was willst du wissen?"}, ...S.chat.slice(0, -1).slice(-12)];
   try { S.chat[S.chat.length - 1].content = await streamAI("gchat", turns); }
   catch (e){ S.chat[S.chat.length - 1].content = (e.text ? e.text + "\n\n" : "") + (aiErr(e) ? "⚠️ " + aiErr(e) : ""); }
@@ -2935,6 +2985,20 @@ const A = {
   fillToggle: async () => { const it = item(S.openId); it.fillOn = it.fillOn === false; S.fillEdit = false; await saveItem(it); renderDetail(); },
   fillStyle: async el => { const it = item(S.openId); it.fillStyle = el.dataset.s; await saveItem(it); renderDetail(); },
   binderPdf: () => binderPdfDialog(),
+  profiles: () => profileDialog(),
+  pickProfile: el => switchProfile(el.dataset.id),
+  newProfile: () => newProfileDialog(),
+  npSave: async () => {
+    const name = $("#npName").value.trim(); if (!name){ $("#npName").focus(); return; }
+    let id = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "") || "user"; while (PROFILES.some(p => p.id === id)) id += "2";
+    PROFILES.push({id, name, color:PCOLORS[PROFILES.length % PCOLORS.length]}); lsSet("sg-profiles", JSON.stringify(PROFILES));
+    if ($("#npCopy").checked){ const d = await copyFromProfile(PROFILE.id); if (d) lsSet("sg-seed-" + id, JSON.stringify(d)); }
+    switchProfile(id);
+  },
+  renameProfile: el => { const p = PROFILES.find(x => x.id === el.dataset.id); openModal(`<h3>Benutzer umbenennen</h3><input id="rpName" value="${esc(p.name)}" style="margin-top:12px"><div class="mact"><button class="btn" data-act="mclose">Abbrechen</button><button class="btn primary" data-act="rpSave" data-id="${p.id}">Speichern</button></div>`); },
+  rpSave: el => { const p = PROFILES.find(x => x.id === el.dataset.id), n = $("#rpName").value.trim(); if (!n) return; p.name = n; lsSet("sg-profiles", JSON.stringify(PROFILES)); closeModal(); render(); },
+  delProfile: async el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!(await confirmBox(`${p.name} löschen?`, "Alle Mappen, Blätter, Tests und das Berichtsheft dieses Benutzers werden auf diesem Gerät gelöscht.", "Löschen"))) return; PROFILES = PROFILES.filter(x => x.id !== p.id); lsSet("sg-profiles", JSON.stringify(PROFILES)); try { indexedDB.deleteDatabase(dbNameOf(p.id)); } catch {} toast(`${p.name} gelöscht`); render(); },
+  copySubs: el => importSubjectsFrom(el.dataset.id),
   sumMake: () => { const it = item(S.openId); flushSaves(); aiTestSummary(it); },
   sumMakeFor: el => { const it = item(el.dataset.id); if (it) aiTestSummary(it); },
   sumTxt: el => { const it = item(el.dataset.id || S.openId); if (it) exportSummaryText(it); },
@@ -3072,14 +3136,14 @@ document.addEventListener("input", e => {
   if (["subjectId","kind","due","examDate","topicId"].includes(f)) renderDetail();
 });
 document.addEventListener("change", e => {
-  if (e.target.id === "meName" || e.target.id === "meKlasse"){ S.me = {name:$("#meName").value.trim() || "Lukas St.", klasse:$("#meKlasse").value.trim()}; setMeta("me", S.me); toast("Gespeichert"); return; }
+  if (e.target.id === "meName" || e.target.id === "meKlasse"){ S.me = {name:$("#meName").value.trim() || PROFILE.name, klasse:$("#meKlasse").value.trim()}; setMeta("me", S.me); toast("Gespeichert"); return; }
   if (e.target.id === "imSub"){ const s = subj(e.target.value), w = $("#imTopicWrap"); w.hidden = !topicsOf(s).length; $("#imTopic").innerHTML = topicOptions(s, ""); }
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey){
     const id = e.target.id;
     if (id === "askIn"){ e.preventDefault(); A.askSend(); } else if (id === "dcIn"){ e.preventDefault(); A.dcSend(); }
-    else if (id === "tTitle"){ e.preventDefault(); A.tSave(); } else if (id === "tpName"){ e.preventDefault(); A.tpSave(); }
+    else if (id === "tTitle"){ e.preventDefault(); A.tSave(); } else if (id === "tpName"){ e.preventDefault(); A.tpSave(); } else if (id === "npName"){ e.preventDefault(); A.npSave(); }
   }
   if (e.key === "Escape" && !$("#video").hidden){ closeVideo(); return; }
   if (e.key === "Escape"){ if (!$("#modal").hidden) closeModal(); else if (S.openId) closeItem(); }
@@ -3109,7 +3173,12 @@ async function init(){
     SYNC.cfg = (await getMeta("sync")) || null; SYNC.deleted = (await getMeta("deleted")) || {}; SYNC.metaTs = (await getMeta("metaTs")) || {}; SYNC.last = (await getMeta("syncLast")) || 0;
     S.me = (await getMeta("me")) || S.me; S.bh = (await getMeta("bh")) || {}; V.rate = (await getMeta("vrate")) || 1; const vm = await getMeta("vmusic"); if (vm === false) MUSIC.on = false;
     S.gkey = (await getMeta("gkey")) || ""; S.gmodel = (await getMeta("gmodel")) || ""; S.hideInstall = !!(await getMeta("hideInstall"));
-    if (!(await getMeta("seeded"))){ seed(); SYNC.applying = true; try { for (const s of S.subjects){ s.updated = 1; await store.put("subjects", s); } await saveTT(); } finally { SYNC.applying = false; } await setMeta("seeded", 1); }
+    if (!(await getMeta("seeded")) && PROFILE.id !== "lukas"){
+      S.subjects = []; S.timetable = []; await setMeta("me", S.me);
+      const sd = (() => { try { return JSON.parse(lsGet("sg-seed-" + PROFILE.id) || "null"); } catch { return null; } })();
+      if (sd){ S.subjects = sd.subjects || []; S.timetable = sd.timetable || []; for (const x of S.subjects) await store.put("subjects", x); await saveTT(); try { localStorage.removeItem("sg-seed-" + PROFILE.id); } catch {} }
+      await setMeta("seeded", 1); }
+    else if (!(await getMeta("seeded"))){ seed(); SYNC.applying = true; try { for (const s of S.subjects){ s.updated = 1; await store.put("subjects", s); } await saveTT(); } finally { SYNC.applying = false; } await setMeta("seeded", 1); }
   } catch (e){ console.error(e); if (!S.subjects.length) seed(); }
   render(); initCaps();
   if ("serviceWorker" in navigator && location.protocol === "https:" && !window.claude) navigator.serviceWorker.register("sw.js").catch(() => {});
