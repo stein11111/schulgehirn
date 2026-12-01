@@ -3256,8 +3256,7 @@ function showWelcome(){
 }
 async function init(){
   if (!lsGet("sg-profile")){
-    if (PROFILE.id === "lukas" && await hasLegacyData()) lsSet("sg-profile", "lukas");
-    else { showWelcome(); return; }
+    showWelcome(); return;
   }
   if (needsUnlock()){ showLock(); return; }
   await initApp();
