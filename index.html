@@ -377,6 +377,16 @@ textarea.bhtext{margin-top:6px;min-height:150px;font-size:15px;line-height:1.55}
 .sumtop .sumtbl{background:var(--surface)}
 .sumrow .sumtbl{flex:1}
 .avatar{display:inline-grid;place-items:center;border-radius:50%;background:var(--c);color:#fff;font-weight:800;flex:none;font-family:var(--display)}
+#lock{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+#lock[hidden]{display:none}
+.lockbox{width:100%;max-width:360px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.lockbox h2{font:800 26px var(--display);margin-top:10px}
+.lockbox p{margin:0 0 10px}
+.lockbox form{width:100%;display:flex;flex-direction:column;gap:10px}
+.lockbox input{text-align:center;font-size:18px;height:52px}
+.lockerr{color:var(--bad);font-weight:600;font-size:14px}
+.lockothers{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:22px}
+.lockp{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:600}
 .transcript{white-space:pre-wrap;font-size:13.5px;line-height:1.55;padding:14px;max-height:420px;overflow:auto;margin-top:6px}
 
 /* ---------- Modal / Toast ---------- */
@@ -424,6 +434,7 @@ mark{background:#fde68a;color:#111;border-radius:3px;padding:0 1px}
 <nav id="tabbar"><div class="in" id="tabIn"></div></nav>
 <section id="detail" hidden></section>
 <div id="video" hidden></div>
+<div id="lock" hidden></div>
 <div id="modal" hidden><div class="mbg" data-act="mclose"></div><div class="mbox" id="mbox"></div></div>
 <div id="toast" role="status"></div>
 <div id="busy" hidden><div class="b"><div class="spin"></div><div id="busyT">Moment…</div></div></div>
@@ -2537,11 +2548,13 @@ async function exportSummaryPdf(it){
 const avatar = (p, size = 32) => `<span class="avatar" style="--c:${p.color || PCOLORS[0]};width:${size}px;height:${size}px;font-size:${Math.round(size * .44)}px">${esc((p.name || "?").slice(0, 1).toUpperCase())}</span>`;
 function profileDialog(){
   openModal(`<h3>Wer lernt gerade?</h3><p class="sub">Jeder Benutzer hat eigene Mappen, Tests, Berichtsheft und Einstellungen.</p>
-    ${PROFILES.map(p => `<button class="opt-row" data-act="pickProfile" data-id="${p.id}">${avatar(p, 42)}<span><b>${esc(p.name)}</b><small>${p.id === PROFILE.id ? "gerade aktiv" : "wechseln"}</small></span>${p.id === PROFILE.id ? `<span class="sp"></span><span class="badge ok">${ic("check", 13, 3)}aktiv</span>` : ""}</button>`).join("")}
-    <button class="opt-row" data-act="newProfile"><span class="ib">${ic("plus", 20)}</span><span><b>Neuer Benutzer</b><small>z. B. für Geschwister oder Freunde</small></span></button>`);
+    ${PROFILES.map(p => `<button class="opt-row" data-act="pickProfile" data-id="${p.id}">${avatar(p, 42)}<span><b>${esc(p.name)}${p.pw ? " 🔒" : ""}</b><small>${p.id === PROFILE.id ? "gerade aktiv" : p.pw ? "Passwort nötig" : "wechseln"}</small></span>${p.id === PROFILE.id ? `<span class="sp"></span><span class="badge ok">${ic("check", 13, 3)}aktiv</span>` : ""}</button>`).join("")}
+    <button class="opt-row" data-act="newProfile"><span class="ib">${ic("plus", 20)}</span><span><b>Neuer Benutzer</b><small>z. B. für Geschwister oder Freunde</small></span></button>
+    ${PROFILE.pw ? `<button class="opt-row" data-act="lockNow"><span class="ib">${ic("key", 20)}</span><span><b>Jetzt sperren</b><small>App wieder mit Passwort schützen</small></span></button>` : `<button class="opt-row" data-act="pwDialog"><span class="ib">${ic("key", 20)}</span><span><b>Passwort festlegen</b><small>für ${esc(PROFILE.name)}</small></span></button>`}`);
 }
 function newProfileDialog(){
   openModal(`<h3>Neuer Benutzer</h3><label class="f">Name<input id="npName" placeholder="Vorname" enterkeyhint="done"></label>
+    <label class="f">Passwort (optional)<input id="npPw" type="password" autocomplete="new-password" placeholder="leer lassen = kein Passwort"></label>
     <label class="chk"><input type="checkbox" id="npCopy"> Fächer & Stundenplan von ${esc(PROFILE.name)} übernehmen</label>
     <div class="mact"><button class="btn" data-act="mclose">Abbrechen</button><button class="btn primary" data-act="npSave">Anlegen & wechseln</button></div>`);
   setTimeout(() => $("#npName")?.focus(), 60);
@@ -2566,9 +2579,77 @@ async function importSubjectsFrom(srcId){
   toast(`${data.subjects.length} Fächer übernommen`); render();
 }
 function usersSection(){
-  return `<div class="h-sec"><h2>Benutzer</h2></div><div class="card">${PROFILES.map(p => `<div class="row">${avatar(p, 34)}<div class="main"><div class="t">${esc(p.name)}${p.id === PROFILE.id ? ` <span class="badge ok" style="margin-left:4px">aktiv</span>` : ""}</div><div class="s">eigene Mappen, Tests & Berichtsheft</div></div>${p.id !== PROFILE.id ? `<button class="btn sm" data-act="pickProfile" data-id="${p.id}">Wechseln</button>` : `<button class="btn sm ghost" data-act="renameProfile" data-id="${p.id}" aria-label="Umbenennen">${ic("edit", 15)}</button>`}${p.id !== PROFILE.id && p.id !== "lukas" ? `<button class="icbtn" data-act="delProfile" data-id="${p.id}" aria-label="Benutzer löschen" style="color:var(--bad)">${ic("trash", 17)}</button>` : ""}</div>`).join("")}
+  return `<div class="h-sec"><h2>Benutzer</h2></div><div class="card">${PROFILES.map(p => `<div class="row">${avatar(p, 34)}<div class="main"><div class="t">${esc(p.name)}${p.id === PROFILE.id ? ` <span class="badge ok" style="margin-left:4px">aktiv</span>` : ""}</div><div class="s">${p.pw ? "🔒 mit Passwort geschützt" : "ohne Passwort"}</div></div>${p.id !== PROFILE.id ? `<button class="btn sm" data-act="pickProfile" data-id="${p.id}">Wechseln</button>` : `<button class="btn sm" data-act="pwDialog">${ic("key", 15)}${p.pw ? "Passwort" : "Passwort festlegen"}</button><button class="btn sm ghost" data-act="renameProfile" data-id="${p.id}" aria-label="Umbenennen">${ic("edit", 15)}</button>`}${p.id !== PROFILE.id ? `<button class="icbtn" data-act="delProfile" data-id="${p.id}" aria-label="Benutzer löschen" style="color:var(--bad)">${ic("trash", 17)}</button>` : ""}</div>`).join("")}
     <button class="row" data-act="newProfile">${ic("plus", 20)}<div class="main"><div class="t">Neuer Benutzer</div></div></button></div>`;
 }
+
+/* ---------- Passwortschutz pro Benutzer ---------- */
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const ssSet = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} };
+const unlockKey = id => "sg-unlocked-" + id;
+async function hashPw(pw, salt){
+  const enc = new TextEncoder();
+  if (crypto?.subtle){
+    const key = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({name:"PBKDF2", salt:enc.encode(salt), iterations:150000, hash:"SHA-256"}, key, 256);
+    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+  }
+  let h = 0; for (const c of salt + "|" + pw) h = Math.imul(h ^ c.charCodeAt(0), 2654435761) >>> 0; return "x" + h.toString(36);
+}
+const saveProfiles = () => lsSet("sg-profiles", JSON.stringify(PROFILES));
+const needsUnlock = () => !!PROFILE.pw && ssGet(unlockKey(PROFILE.id)) !== "1";
+function showLock(err = ""){
+  const el = $("#lock"); el.hidden = false;
+  el.innerHTML = `<div class="lockbox">${avatar(PROFILE, 84)}<h2>Hallo ${esc(PROFILE.name)}</h2><p class="muted">Gib dein Passwort ein</p>
+    <form id="lockForm" autocomplete="on" onsubmit="return false"><input type="text" name="username" value="${esc(PROFILE.name)}" autocomplete="username" hidden>
+    <input id="lockPw" type="password" autocomplete="current-password" placeholder="Passwort" enterkeyhint="go">
+    ${err ? `<div class="lockerr">${esc(err)}</div>` : ""}
+    <button class="btn primary block lg" data-act="lockGo" type="submit">${ic("key", 18)}Entsperren</button></form>
+    ${PROFILES.length > 1 ? `<div class="lockothers"><span class="muted" style="font-size:13px">Anderer Benutzer:</span>${PROFILES.filter(p => p.id !== PROFILE.id).map(p => `<button class="lockp" data-act="lockSwitch" data-id="${p.id}">${avatar(p, 40)}<span>${esc(p.name)}${p.pw ? " 🔒" : ""}</span></button>`).join("")}</div>` : ""}
+    <p class="faint" style="font-size:12px;margin-top:18px">Passwort vergessen? Melde dich als anderer Benutzer an und lösch diesen Benutzer unter Mehr → Benutzer. War die Synchronisierung eingerichtet, holst du die Daten danach von GitHub zurück.</p></div>`;
+  setTimeout(() => $("#lockPw")?.focus(), 80);
+}
+async function tryUnlock(){
+  const pw = $("#lockPw")?.value || ""; if (!pw) return;
+  const h = await hashPw(pw, PROFILE.pw.salt);
+  if (h !== PROFILE.pw.hash){ S._lockFails = (S._lockFails || 0) + 1; showLock("Falsches Passwort"); await new Promise(r => setTimeout(r, Math.min(4000, 300 * S._lockFails))); return; }
+  ssSet(unlockKey(PROFILE.id), "1"); $("#lock").hidden = true; $("#lock").innerHTML = ""; initApp();
+}
+function lockNow(){ ssSet(unlockKey(PROFILE.id), null); location.reload(); }
+function pwDialog(){
+  const has = !!PROFILE.pw;
+  openModal(`<h3>${has ? "Passwort ändern" : "Passwort festlegen"}</h3><p class="sub">Für ${esc(PROFILE.name)} – ohne Passwort kommt dann niemand an deine Daten in der App.</p>
+    <form onsubmit="return false"><input type="text" autocomplete="username" value="${esc(PROFILE.name)}" hidden>
+    ${has ? `<label class="f">Aktuelles Passwort<input id="pwOld" type="password" autocomplete="current-password"></label>` : ""}
+    <label class="f">${has ? "Neues Passwort" : "Passwort"}<input id="pwNew" type="password" autocomplete="new-password" placeholder="mind. 4 Zeichen"></label>
+    <label class="f">Wiederholen<input id="pwNew2" type="password" autocomplete="new-password"></label>
+    <div class="lockerr" id="pwErr" hidden></div>
+    <div class="mact"><button class="btn" data-act="mclose" type="button">Abbrechen</button><button class="btn primary" data-act="pwSave">Speichern</button></div>
+    ${has ? `<button class="btn ghost danger block" style="margin-top:8px" data-act="pwRemove" type="button">Passwort entfernen</button>` : ""}</form>`);
+  setTimeout(() => $(has ? "#pwOld" : "#pwNew")?.focus(), 60);
+}
+const pwErr = t => { const e = $("#pwErr"); if (e){ e.hidden = false; e.textContent = t; } };
+async function pwCheckOld(){ if (!PROFILE.pw) return true; const ok = (await hashPw($("#pwOld").value, PROFILE.pw.salt)) === PROFILE.pw.hash; if (!ok) pwErr("Aktuelles Passwort stimmt nicht"); return ok; }
+async function pwSave(){
+  if (!(await pwCheckOld())) return;
+  const a = $("#pwNew").value, b = $("#pwNew2").value;
+  if (a.length < 4) return pwErr("Mindestens 4 Zeichen");
+  if (a !== b) return pwErr("Die Passwörter sind nicht gleich");
+  const salt = uid() + uid(), p = PROFILES.find(x => x.id === PROFILE.id);
+  p.pw = PROFILE.pw = {salt, hash: await hashPw(a, salt)}; saveProfiles(); ssSet(unlockKey(PROFILE.id), "1");
+  closeModal(); toast("Passwort gespeichert"); render();
+}
+async function pwRemove(){
+  if (!(await pwCheckOld())) return;
+  const p = PROFILES.find(x => x.id === PROFILE.id); delete p.pw; PROFILE.pw = null; saveProfiles();
+  closeModal(); toast("Passwort entfernt"); render();
+}
+// nach 10 Minuten im Hintergrund automatisch sperren
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden){ hiddenAt = Date.now(); return; }
+  if (PROFILE.pw && hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000) lockNow();
+});
 
 /* ---------- Image processing ---------- */
 const canvasBlob = (c, q = .86) => new Promise(r => c.toBlob(r, "image/jpeg", q));
@@ -2986,12 +3067,20 @@ const A = {
   fillStyle: async el => { const it = item(S.openId); it.fillStyle = el.dataset.s; await saveItem(it); renderDetail(); },
   binderPdf: () => binderPdfDialog(),
   profiles: () => profileDialog(),
+  lockGo: () => tryUnlock(),
+  lockSwitch: el => { lsSet("sg-profile", el.dataset.id); location.reload(); },
+  lockNow: () => lockNow(),
+  pwDialog: () => pwDialog(),
+  pwSave: () => pwSave(),
+  pwRemove: () => pwRemove(),
   pickProfile: el => switchProfile(el.dataset.id),
   newProfile: () => newProfileDialog(),
   npSave: async () => {
     const name = $("#npName").value.trim(); if (!name){ $("#npName").focus(); return; }
     let id = name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "") || "user"; while (PROFILES.some(p => p.id === id)) id += "2";
-    PROFILES.push({id, name, color:PCOLORS[PROFILES.length % PCOLORS.length]}); lsSet("sg-profiles", JSON.stringify(PROFILES));
+    const np = {id, name, color:PCOLORS[PROFILES.length % PCOLORS.length]}, pwv = $("#npPw").value;
+    if (pwv){ if (pwv.length < 4){ toast("Passwort: mindestens 4 Zeichen"); return; } const salt = uid() + uid(); np.pw = {salt, hash: await hashPw(pwv, salt)}; ssSet(unlockKey(id), "1"); }
+    PROFILES.push(np); lsSet("sg-profiles", JSON.stringify(PROFILES));
     if ($("#npCopy").checked){ const d = await copyFromProfile(PROFILE.id); if (d) lsSet("sg-seed-" + id, JSON.stringify(d)); }
     switchProfile(id);
   },
@@ -3143,7 +3232,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey){
     const id = e.target.id;
     if (id === "askIn"){ e.preventDefault(); A.askSend(); } else if (id === "dcIn"){ e.preventDefault(); A.dcSend(); }
-    else if (id === "tTitle"){ e.preventDefault(); A.tSave(); } else if (id === "tpName"){ e.preventDefault(); A.tpSave(); } else if (id === "npName"){ e.preventDefault(); A.npSave(); }
+    else if (id === "tTitle"){ e.preventDefault(); A.tSave(); } else if (id === "tpName"){ e.preventDefault(); A.tpSave(); } else if (id === "npName"){ e.preventDefault(); A.npSave(); } else if (id === "lockPw"){ e.preventDefault(); tryUnlock(); } else if (id === "pwNew2"){ e.preventDefault(); pwSave(); }
   }
   if (e.key === "Escape" && !$("#video").hidden){ closeVideo(); return; }
   if (e.key === "Escape"){ if (!$("#modal").hidden) closeModal(); else if (S.openId) closeItem(); }
@@ -3162,6 +3251,10 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
 
 /* ---------- Init ---------- */
 async function init(){
+  if (needsUnlock()){ showLock(); return; }
+  initApp();
+}
+async function initApp(){
   try { if (!window.indexedDB) throw 0; db = await openDB(); }
   catch { idbOK = false; S.warn = "In dieser Ansicht kann nichts dauerhaft gespeichert werden. Öffne die App direkt im Browser oder sichere regelmäßig ein Backup."; }
   try {
