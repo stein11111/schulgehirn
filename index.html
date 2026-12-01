@@ -818,7 +818,7 @@ function vHome(){
   const hr = new Date().getHours();
   let h = `<div class="pagehead"><div class="k">${new Date().toLocaleDateString("de-DE", {weekday:"long", day:"numeric", month:"long"})}</div><h1>${hr < 11 ? "Guten Morgen" : hr < 18 ? "Hallo" : "Guten Abend"}, ${esc(firstName())}</h1></div>
   ${installBanner()}
-  ${!S.subjects.length ? `<div class="notice">${ic("folder", 22)}<div><b>Hallo ${esc(firstName())}, richte kurz deine Fächer ein</b><small>Eigene Mappen anlegen oder die von ${esc((PROFILES.find(p => p.id !== PROFILE.id) || {}).name || "jemand anderem")} übernehmen</small></div><button class="btn sm primary" data-act="go" data-v="subjects">Los</button></div>` : ""}
+  ${!S.subjects.length ? `<div class="notice">${ic("folder", 22)}<div><b>Hallo ${esc(firstName())}, leg deine Fächer an</b><small>Für jedes Fach eine Mappe – dann kannst du loslegen.</small></div><button class="btn sm primary" data-act="newSub">Los</button></div>` : ""}
   <div class="qa"><button data-act="cam">${ic("camera", 24)}Scannen</button><button data-act="files">${ic("upload", 24)}Hochladen</button><button data-act="newtask">${ic("tasks", 24)}Aufgabe</button><button data-act="newnote">${ic("note", 24)}Notiz</button></div>`;
 
   const nd = nextSchoolDay();
@@ -859,7 +859,7 @@ function binderList(){ const l = [...allSubjects()]; if (S.items.some(i => i.sub
 const FILTERS = [["all","Alles"],["test","Tests"],["blatt","Blätter"],["aufgaben","Aufgabenblätter"],["klausur","Klausuren"],["task","To-dos"],["note","Notizen"]];
 function vBinder(){
   const list = binderList();
-  if (!list.length) return `<div class="card empty" style="margin-top:20px">${ic("folder", 34, 1.5)}Noch keine Mappe.<br><br><button class="btn primary" data-act="newSub">${ic("plus", 16)}Mappe anlegen</button>${PROFILES.filter(p => p.id !== PROFILE.id).map(p => `<br><br><button class="btn" data-act="copySubs" data-id="${p.id}">Fächer & Stundenplan von ${esc(p.name)} übernehmen</button>`).join("")}</div>`;
+  if (!list.length) return `<div class="card empty" style="margin-top:20px">${ic("folder", 34, 1.5)}Noch keine Mappe.<br><br><button class="btn primary" data-act="newSub">${ic("plus", 16)}Mappe anlegen</button></div>`;
   if (!S.subjectId || !list.find(x => x.id === S.subjectId)){ S.subjectId = list[0].id; S.topicId = "all"; }
   const s = subj(S.subjectId), topics = topicsOf(s);
   if (S.topicId !== "all" && !topics.find(t => t.id === S.topicId)) S.topicId = "all";
@@ -2553,30 +2553,10 @@ function profileDialog(){
     ${PROFILE.pw ? `<button class="opt-row" data-act="lockNow"><span class="ib">${ic("key", 20)}</span><span><b>Jetzt sperren</b><small>App wieder mit Passwort schützen</small></span></button>` : `<button class="opt-row" data-act="pwDialog"><span class="ib">${ic("key", 20)}</span><span><b>Passwort festlegen</b><small>für ${esc(PROFILE.name)}</small></span></button>`}`);
 }
 function newProfileDialog(){
-  openModal(`<h3>Neuer Benutzer</h3><label class="f">Name<input id="npName" placeholder="Vorname" enterkeyhint="done"></label>
+  openModal(`<h3>Neuer Benutzer</h3><p class="sub">Startet komplett leer – eigene Fächer, Mappen und Einstellungen.</p><label class="f">Name<input id="npName" placeholder="Vorname" enterkeyhint="done"></label>
     <label class="f">Passwort (optional)<input id="npPw" type="password" autocomplete="new-password" placeholder="leer lassen = kein Passwort"></label>
-    <label class="chk"><input type="checkbox" id="npCopy"> Fächer & Stundenplan von ${esc(PROFILE.name)} übernehmen</label>
     <div class="mact"><button class="btn" data-act="mclose">Abbrechen</button><button class="btn primary" data-act="npSave">Anlegen & wechseln</button></div>`);
   setTimeout(() => $("#npName")?.focus(), 60);
-}
-function copyFromProfile(srcId){
-  return new Promise(res => {
-    let r; try { r = indexedDB.open(dbNameOf(srcId), 1); } catch { res(null); return; }
-    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch {} };
-    r.onerror = () => res(null);
-    r.onsuccess = async () => {
-      const d = r.result; if (!d.objectStoreNames.contains("subjects")){ d.close(); res(null); return; }
-      try { const t = d.transaction(["subjects","meta"]), subs = await rq(t.objectStore("subjects").getAll()), tt = (await rq(t.objectStore("meta").get("timetable")))?.v || [];
-        d.close(); res({subjects:subs.map(x => ({...x, topics:[], updated:Date.now()})), timetable:tt}); } catch { d.close(); res(null); }
-    };
-  });
-}
-async function importSubjectsFrom(srcId){
-  const data = await copyFromProfile(srcId);
-  if (!data?.subjects?.length){ toast("Dort gibt es noch keine Fächer"); return; }
-  for (const x of data.subjects){ if (!S.subjects.find(y => y.id === x.id)){ S.subjects.push(x); await store.put("subjects", x); } }
-  if (!S.timetable.length){ S.timetable = data.timetable.map(l => ({...l})); await saveTT(); }
-  toast(`${data.subjects.length} Fächer übernommen`); render();
 }
 function usersSection(){
   return `<div class="h-sec"><h2>Benutzer</h2></div><div class="card">${PROFILES.map(p => `<div class="row">${avatar(p, 34)}<div class="main"><div class="t">${esc(p.name)}${p.id === PROFILE.id ? ` <span class="badge ok" style="margin-left:4px">aktiv</span>` : ""}</div><div class="s">${p.pw ? "🔒 mit Passwort geschützt" : "ohne Passwort"}</div></div>${p.id !== PROFILE.id ? `<button class="btn sm" data-act="pickProfile" data-id="${p.id}">Wechseln</button>` : `<button class="btn sm" data-act="pwDialog">${ic("key", 15)}${p.pw ? "Passwort" : "Passwort festlegen"}</button><button class="btn sm ghost" data-act="renameProfile" data-id="${p.id}" aria-label="Umbenennen">${ic("edit", 15)}</button>`}${p.id !== PROFILE.id ? `<button class="icbtn" data-act="delProfile" data-id="${p.id}" aria-label="Benutzer löschen" style="color:var(--bad)">${ic("trash", 17)}</button>` : ""}</div>`).join("")}
@@ -3081,13 +3061,11 @@ const A = {
     const np = {id, name, color:PCOLORS[PROFILES.length % PCOLORS.length]}, pwv = $("#npPw").value;
     if (pwv){ if (pwv.length < 4){ toast("Passwort: mindestens 4 Zeichen"); return; } const salt = uid() + uid(); np.pw = {salt, hash: await hashPw(pwv, salt)}; ssSet(unlockKey(id), "1"); }
     PROFILES.push(np); lsSet("sg-profiles", JSON.stringify(PROFILES));
-    if ($("#npCopy").checked){ const d = await copyFromProfile(PROFILE.id); if (d) lsSet("sg-seed-" + id, JSON.stringify(d)); }
     switchProfile(id);
   },
   renameProfile: el => { const p = PROFILES.find(x => x.id === el.dataset.id); openModal(`<h3>Benutzer umbenennen</h3><input id="rpName" value="${esc(p.name)}" style="margin-top:12px"><div class="mact"><button class="btn" data-act="mclose">Abbrechen</button><button class="btn primary" data-act="rpSave" data-id="${p.id}">Speichern</button></div>`); },
   rpSave: el => { const p = PROFILES.find(x => x.id === el.dataset.id), n = $("#rpName").value.trim(); if (!n) return; p.name = n; lsSet("sg-profiles", JSON.stringify(PROFILES)); closeModal(); render(); },
   delProfile: async el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!(await confirmBox(`${p.name} löschen?`, "Alle Mappen, Blätter, Tests und das Berichtsheft dieses Benutzers werden auf diesem Gerät gelöscht.", "Löschen"))) return; PROFILES = PROFILES.filter(x => x.id !== p.id); lsSet("sg-profiles", JSON.stringify(PROFILES)); try { indexedDB.deleteDatabase(dbNameOf(p.id)); } catch {} toast(`${p.name} gelöscht`); render(); },
-  copySubs: el => importSubjectsFrom(el.dataset.id),
   sumMake: () => { const it = item(S.openId); flushSaves(); aiTestSummary(it); },
   sumMakeFor: el => { const it = item(el.dataset.id); if (it) aiTestSummary(it); },
   sumTxt: el => { const it = item(el.dataset.id || S.openId); if (it) exportSummaryText(it); },
@@ -3268,8 +3246,6 @@ async function initApp(){
     S.gkey = (await getMeta("gkey")) || ""; S.gmodel = (await getMeta("gmodel")) || ""; S.hideInstall = !!(await getMeta("hideInstall"));
     if (!(await getMeta("seeded")) && PROFILE.id !== "lukas"){
       S.subjects = []; S.timetable = []; await setMeta("me", S.me);
-      const sd = (() => { try { return JSON.parse(lsGet("sg-seed-" + PROFILE.id) || "null"); } catch { return null; } })();
-      if (sd){ S.subjects = sd.subjects || []; S.timetable = sd.timetable || []; for (const x of S.subjects) await store.put("subjects", x); await saveTT(); try { localStorage.removeItem("sg-seed-" + PROFILE.id); } catch {} }
       await setMeta("seeded", 1); }
     else if (!(await getMeta("seeded"))){ seed(); SYNC.applying = true; try { for (const s of S.subjects){ s.updated = 1; await store.put("subjects", s); } await saveTT(); } finally { SYNC.applying = false; } await setMeta("seeded", 1); }
   } catch (e){ console.error(e); if (!S.subjects.length) seed(); }
