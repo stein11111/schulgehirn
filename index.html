@@ -529,7 +529,7 @@ const thinking = (t = "denkt nach") => `<span class="thinking"><i></i><i></i><i>
 
 /* ---------- Benutzer (Profile) ---------- */
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 const PCOLORS = ["#4f46e5","#0d9488","#e11d48","#d97706","#7c3aed","#2563eb"];
 let PROFILES = (() => { try { return JSON.parse(lsGet("sg-profiles") || "null"); } catch { return null; } })();
 if (!Array.isArray(PROFILES) || !PROFILES.length){ PROFILES = [{id:"lukas", name:"Lukas", color:PCOLORS[0]}, {id:"jannik", name:"Jannik", color:PCOLORS[1]}]; lsSet("sg-profiles", JSON.stringify(PROFILES)); }
@@ -2554,6 +2554,7 @@ function profileDialog(){
   openModal(`<h3>Wer lernt gerade?</h3><p class="sub">Jeder Benutzer hat eigene Mappen, Tests, Berichtsheft und Einstellungen.</p>
     ${PROFILES.map(p => `<button class="opt-row" data-act="pickProfile" data-id="${p.id}">${avatar(p, 42)}<span><b>${esc(p.name)}${p.pw ? " 🔒" : ""}</b><small>${p.id === PROFILE.id ? "gerade aktiv" : p.pw ? "Passwort nötig" : "wechseln"}</small></span>${p.id === PROFILE.id ? `<span class="sp"></span><span class="badge ok">${ic("check", 13, 3)}aktiv</span>` : ""}</button>`).join("")}
     <button class="opt-row" data-act="newProfile"><span class="ib">${ic("plus", 20)}</span><span><b>Neuer Benutzer</b><small>z. B. für Geschwister oder Freunde</small></span></button>
+    <button class="opt-row" data-act="logout"><span class="ib">${ic("x", 20)}</span><span><b>Abmelden</b><small>Beim nächsten Öffnen kommt die Benutzerauswahl</small></span></button>
     ${PROFILE.pw ? `<button class="opt-row" data-act="lockNow"><span class="ib">${ic("key", 20)}</span><span><b>Jetzt sperren</b><small>App wieder mit Passwort schützen</small></span></button>` : `<button class="opt-row" data-act="pwDialog"><span class="ib">${ic("key", 20)}</span><span><b>Passwort festlegen</b><small>für ${esc(PROFILE.name)}</small></span></button>`}`);
 }
 function newProfileDialog(){
@@ -3052,6 +3053,9 @@ const A = {
   binderPdf: () => binderPdfDialog(),
   profiles: () => profileDialog(),
   lockGo: () => tryUnlock(),
+  welcomePick: el => { const p = PROFILES.find(x => x.id === el.dataset.id); lsSet("sg-profile", p.id); if (!p.pw) ssSet("sg-askpw", "1"); location.reload(); },
+  welcomeNew: () => { const f = $("#welcomeNew"); f.hidden = false; $("#npName")?.focus(); },
+  logout: () => { flushSaves(); ssSet(unlockKey(PROFILE.id), null); lsSet("sg-profile", null); location.reload(); },
   lockSwitch: el => { lsSet("sg-profile", el.dataset.id); location.reload(); },
   lockNow: () => lockNow(),
   pwDialog: () => pwDialog(),
@@ -3232,9 +3236,32 @@ addEventListener("pagehide", flushSaves);
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushSaves(); });
 
 /* ---------- Init ---------- */
+async function hasLegacyData(){ // altes Gerät von Lukas (vor der Benutzerwahl) erkennen
+  try {
+    if (indexedDB.databases){ const l = await indexedDB.databases(); if (!l.some(d => d.name === "schulgehirn")) return false; }
+    return await new Promise(res => { const rq = indexedDB.open("schulgehirn"); rq.onerror = () => res(false);
+      rq.onupgradeneeded = () => { rq.transaction.abort(); res(false); };
+      rq.onsuccess = () => { const d = rq.result; try { if (!d.objectStoreNames.contains("items")){ d.close(); return res(false); } const c = d.transaction("items").objectStore("items").count(); c.onsuccess = () => { d.close(); res(c.result > 0); }; c.onerror = () => { d.close(); res(false); }; } catch { d.close(); res(false); } }; });
+  } catch { return false; }
+}
+function showWelcome(){
+  const el = $("#lock"); el.hidden = false;
+  el.innerHTML = `<div class="lockbox"><img src="icon-192.png" alt="" style="width:76px;height:76px;border-radius:20px;box-shadow:0 8px 24px rgba(79,70,229,.25)"><h2>Willkommen bei<br><span style="white-space:nowrap">Schul-Gehirn</span></h2><p class="muted">Wer bist du?</p>
+    <div style="width:100%;display:flex;flex-direction:column;gap:8px">${PROFILES.map(p => `<button class="opt-row" data-act="welcomePick" data-id="${p.id}">${avatar(p, 42)}<span><b>${esc(p.name)}${p.pw ? " 🔒" : ""}</b><small>${p.pw ? "mit Passwort anmelden" : "anmelden"}</small></span></button>`).join("")}
+    <button class="opt-row" data-act="welcomeNew"><span class="ib">${ic("plus", 20)}</span><span><b>Neuer Benutzer</b><small>Startet komplett leer</small></span></button></div>
+    <div id="welcomeNew" hidden style="width:100%;text-align:left;margin-top:8px"><label class="f">Dein Name<input id="npName" placeholder="Vorname" enterkeyhint="next"></label>
+    <label class="f">Passwort (empfohlen)<input id="npPw" type="password" autocomplete="new-password" placeholder="mind. 4 Zeichen"></label>
+    <button class="btn primary block lg" style="margin-top:12px" data-act="npSave">Anlegen & loslegen</button></div>
+    <p class="faint" style="font-size:12px;margin-top:16px">Jeder Benutzer hat eigene Mappen, Tests und Einstellungen – getrennt von allen anderen.</p></div>`;
+}
 async function init(){
+  if (!lsGet("sg-profile")){
+    if (PROFILE.id === "lukas" && await hasLegacyData()) lsSet("sg-profile", "lukas");
+    else { showWelcome(); return; }
+  }
   if (needsUnlock()){ showLock(); return; }
-  initApp();
+  await initApp();
+  if (ssGet("sg-askpw") && !PROFILE.pw){ ssSet("sg-askpw", null); setTimeout(() => pwDialog(), 500); }
 }
 async function initApp(){
   try { if (!window.indexedDB) throw 0; db = await openDB(); }
