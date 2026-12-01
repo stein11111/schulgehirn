@@ -535,7 +535,7 @@ let PROFILES = (() => { try { return JSON.parse(lsGet("sg-profiles") || "null");
 if (!Array.isArray(PROFILES) || !PROFILES.length){ PROFILES = [{id:"lukas", name:"Lukas", color:PCOLORS[0]}, {id:"jannik", name:"Jannik", color:PCOLORS[1]}]; lsSet("sg-profiles", JSON.stringify(PROFILES)); }
 const PROFILE = PROFILES.find(p => p.id === lsGet("sg-profile")) || PROFILES[0];
 const dbNameOf = id => id === "lukas" ? "schulgehirn" : "schulgehirn-" + id;
-const firstName = () => (S.me?.name || PROFILE.name || "").split(" ")[0] || PROFILE.name;
+const firstName = () => (PROFILE.name || "").trim().split(/\s+/)[0] || (S.me?.name || "").trim().split(/\s+/)[0] || "du";
 function switchProfile(id){ if (id === PROFILE.id){ closeModal(); return; } flushSaves(); lsSet("sg-profile", id); location.reload(); }
 
 /* ---------- State & Storage ---------- */
@@ -967,7 +967,8 @@ function vLearn(){
 function renderChat(){
   const log = $("#chatlog"); if (!log) return;
   if (!S.chat.length){
-    const sug = ["Was steht diese Woche an?","Erklär mir das Wichtigste aus WBL","Stell mir 5 Prüfungsfragen zu POG","Wie lerne ich am besten für meine nächste Klausur?","Was hab ich zuletzt in DK gemacht?"];
+    const ss = allSubjects().map(s => s.short), pick = i => ss[i % (ss.length || 1)];
+    const sug = ["Was steht diese Woche an?", ...(ss.length ? [`Erklär mir das Wichtigste aus ${pick(2)}`, `Stell mir 5 Prüfungsfragen zu ${pick(ss.length - 1)}`] : []), "Wie lerne ich am besten für meine nächste Klausur?", ...(ss.length ? [`Was hab ich zuletzt in ${pick(3)} gemacht?`] : [])];
     log.innerHTML = `<div class="sugg">${sug.map(s => `<button data-act="sugg">${esc(s)}</button>`).join("")}</div>`; return;
   }
   log.innerHTML = S.chat.map((m, i) => m.role === "user" ? `<div class="msg u">${esc(m.content)}</div>` : `<div class="msg a ai-out" ${i === S.chat.length - 1 ? 'id="live-gchat"' : ""}>${m.content ? md(m.content) : thinking()}</div>`).join("")
@@ -1710,8 +1711,8 @@ function testDetail(it){
   if (!AI.on) return h + aiSetupCard("Dann erkläre ich dir jedes Thema, mache dir einen Lernplan bis zum Test und einen Probetest mit Note.");
   const planBusy = S.live["plan-" + it.id] !== undefined;
   const vk = "vid-" + it.id, vBusy = S.live[vk] !== undefined, scn = it.video?.szenen?.length || 0;
-  if ((it.goals || "").trim() || it.video) h += `<div class="vcard" style="--c:${subj(it.subjectId).color}"><div class="vct">${ic("play", 26, 0)}</div><div style="flex:1;min-width:0"><b>Erklärvideo: alles für den Test</b><small>${vBusy ? "Wird erstellt – erklärt alle Themen und die Aufgaben von deinen Blättern…" : it.video && !it.videoStale ? `Frau Lea & Max erklären alles · ${scn} Szenen · ca. ${Math.max(2, Math.round(scn * .4))} Min.` : "Ein Video mit allem, was die Lehrerin erwartet – anhand deiner Blätter"}</small></div>
-    <button class="btn ${it.video && !it.videoStale ? "primary" : "soft"}" data-act="tVideoAll" ${vBusy ? "disabled" : ""}>${vBusy ? thinking("") : it.video && !it.videoStale ? "Ansehen" : "Erstellen"}</button></div>${it.video && !vBusy ? `<button class="btn sm ghost" style="margin-top:4px" data-act="tVideoNew">${ic("refresh", 14)}Video neu erstellen (z. B. nach neuen Blättern)</button>` : ""}`;
+  if ((it.goals || "").trim() || it.video) h += `<div class="vcard" style="--c:${subj(it.subjectId).color}"><div class="vct">${ic("play", 26, 0)}</div><div style="flex:1;min-width:0"><b>Erklärvideo: alles für den Test</b><small>${vBusy ? "Wird erstellt – erklärt alle Themen und die Aufgaben von deinen Blättern…" : it.video && !it.videoStale && videoMine(it.video) ? `Frau Lea & Max erklären alles · ${scn} Szenen · ca. ${Math.max(2, Math.round(scn * .4))} Min.` : "Ein Video mit allem, was die Lehrerin erwartet – anhand deiner Blätter"}</small></div>
+    <button class="btn ${it.video && !it.videoStale && videoMine(it.video) ? "primary" : "soft"}" data-act="tVideoAll" ${vBusy ? "disabled" : ""}>${vBusy ? thinking("") : it.video && !it.videoStale && videoMine(it.video) ? "Ansehen" : "Erstellen"}</button></div>${it.video && !vBusy ? `<button class="btn sm ghost" style="margin-top:4px" data-act="tVideoNew">${ic("refresh", 14)}Video neu erstellen (z. B. nach neuen Blättern)</button>` : ""}`;
   h += `<button class="btn primary block lg" style="margin-top:12px" data-act="tPlan" ${planBusy ? "disabled" : ""}>${planBusy ? thinking("erstelle Lernplan") : ic("sparkle", 18) + (it.themen?.length ? "Lernplan aktualisieren" : "Erklären & Lernplan erstellen")}</button>`;
   const th = it.themen || [];
   if (th.length){
@@ -2083,19 +2084,21 @@ Aufbau:
 Regeln: insgesamt 14–22 Szenen. Tafeltext kurz (Stichpunkte max. 7 Wörter, Fachbegriffe **fett**). Dialog natürlich, locker, kurze Sätze (max. 2 Sätze pro Zeile), 2–4 Zeilen pro Szene, fachlich 100 % korrekt, nichts erfinden, was nicht zum Stoff gehört.
 Antworte NUR mit JSON: {"titel":"Videotitel","szenen":[{"typ":"titel|punkt|beispiel|vergleich|aufgabe|merksatz|frage","kapitel":"Thema","ueberschrift":"...","stichpunkte":["..."],"links":{"titel":"","punkte":[""]},"rechts":{"titel":"","punkte":[""]},"antwort":"bei aufgabe/frage","symbol":"vertrag|geld|waage|paket|haus|person|firma|idee|warnung|haken|uhr|buch|rechner|ziel|computer|netzwerk|liste","dialog":[{"wer":"lea|max","text":"..."}]}]}`;
 }
+const videoMine = v => v && (v.who ? v.who === firstName() : PROFILE.id === "lukas");
 async function testVideo(it, play = true){
   const key = "vid-" + it.id; if (S.live[key] !== undefined){ if (play) toast("Das Video wird gerade erstellt…"); return; }
+  if (it.video && !videoMine(it.video)) it.videoStale = true;
   if (it.video && !it.videoStale){ if (play) openVideo(it.video, subj(it.subjectId).color); return; }
   if (!(it.goals || "").trim()){ toast("Schreib erst rein, was die Lehrerin gesagt hat"); return; }
   S.live[key] = ""; refresh();
-  try { it.video = cleanScript(await AI.json(videoPromptAll(it))); it.videoStale = false; await saveItem(it); if (play && S.openId === it.id) openVideo(it.video, subj(it.subjectId).color); else if (S.openId === it.id) toast("Dein Erklärvideo ist fertig"); }
+  try { it.video = cleanScript(await AI.json(videoPromptAll(it))); it.video.who = firstName(); it.videoStale = false; await saveItem(it); if (play && S.openId === it.id) openVideo(it.video, subj(it.subjectId).color); else if (S.openId === it.id) toast("Dein Erklärvideo ist fertig"); }
   catch (e){ const m = aiErr(e); if (m) toast(m); }
   delete S.live[key]; refresh();
 }
 async function docVideo(it){
   const key = "vid-" + it.id; if (S.live[key] !== undefined) return;
-  if (it.video){ openVideo(it.video, subj(it.subjectId).color); return; }
-  try { it.video = await makeVideo(key, it.title, docContext(it, 20000)); await saveItem(it); if (S.openId === it.id) openVideo(it.video, subj(it.subjectId).color); }
+  if (it.video && videoMine(it.video)){ openVideo(it.video, subj(it.subjectId).color); return; }
+  try { it.video = await makeVideo(key, it.title, docContext(it, 20000)); it.video.who = firstName(); await saveItem(it); if (S.openId === it.id) openVideo(it.video, subj(it.subjectId).color); }
   catch (e){ const m = aiErr(e); if (m) toast(m); }
   refresh();
 }
@@ -3242,7 +3245,7 @@ async function initApp(){
     S.lastBackup = (await getMeta("lastBackup")) || 0;
     const prefs = await getMeta("prefs"); if (prefs){ S.lastMode = prefs.lastMode; S.autoAi = prefs.autoAi; S.autoFill = prefs.autoFill; }
     SYNC.cfg = (await getMeta("sync")) || null; SYNC.deleted = (await getMeta("deleted")) || {}; SYNC.metaTs = (await getMeta("metaTs")) || {}; SYNC.last = (await getMeta("syncLast")) || 0;
-    S.me = (await getMeta("me")) || S.me; S.bh = (await getMeta("bh")) || {}; V.rate = (await getMeta("vrate")) || 1; const vm = await getMeta("vmusic"); if (vm === false) MUSIC.on = false;
+    S.me = (await getMeta("me")) || S.me; if (PROFILE.id !== "lukas" && (/^\s*lukas\b/i.test(S.me?.name || "") || S.me?.klasse === "IT62" && !S.me?.name)){ S.me = {name:PROFILE.name, klasse:""}; await setMeta("me", S.me); } S.bh = (await getMeta("bh")) || {}; V.rate = (await getMeta("vrate")) || 1; const vm = await getMeta("vmusic"); if (vm === false) MUSIC.on = false;
     S.gkey = (await getMeta("gkey")) || ""; S.gmodel = (await getMeta("gmodel")) || ""; S.hideInstall = !!(await getMeta("hideInstall"));
     if (!(await getMeta("seeded")) && PROFILE.id !== "lukas"){
       S.subjects = []; S.timetable = []; await setMeta("me", S.me);
