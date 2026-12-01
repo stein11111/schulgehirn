@@ -1131,7 +1131,7 @@ async function bitmapFor(pid){ if (bmpCache.has(pid)) return bmpCache.get(pid); 
 function dropBitmap(pid){ const b = bmpCache.get(pid); if (b){ b.close?.(); bmpCache.delete(pid); } }
 const hasFills = it => !!it.fills && Object.values(it.fills).some(F => F?.fields?.length);
 const mctx = document.createElement("canvas").getContext("2d");
-const fontOf = (style, px) => style === "print" ? `500 ${px}px Inter, Arial, sans-serif` : `600 ${px}px Caveat, "Segoe Print", cursive`;
+const fontOf = (style, px) => `500 ${px}px Inter, Arial, sans-serif`; // immer Druckbuchstaben
 function wrapText(text, maxW, font){
   mctx.font = font; const out = [];
   for (const para of String(text || "").split("\n")){
@@ -1149,6 +1149,7 @@ function wrapText(text, maxW, font){
   return out;
 }
 function fieldLayout(f, W, H, style, base){
+  style = "print";
   const bx = f.x * W, by = f.y * H, bh = Math.max(10, f.h * H), lh = 1.15, minPx = H * .011;
   // Grundgröße = passend zur gedruckten Schrift des Blatts (Handschrift etwas größer, weil Caveat kleiner wirkt)
   const B = Math.max(H * .011, Math.min(H * .032, (base || .016) * H * (style === "print" ? 1.05 : 1.7)));
@@ -1168,7 +1169,7 @@ function fieldLayout(f, W, H, style, base){
       bw = Math.max(bw, Math.min(need, W * .96 - bx)); lines = wrapText(f.text, bw, fontOf(style, px));
     }
     const last = f.rules[f.rules.length - 1] * H;
-    return {px, font:fontOf(style, px), lines: lines.map((t, i) => ({t, x:bx + px * .15, y:(i < f.rules.length ? f.rules[i] * H : last + (i - f.rules.length + 1) * sp) - px * .14}))};
+    return {px, font:fontOf(style, px), lines: lines.map((t, i) => ({t, x:bx + px * .15, y:(i < f.rules.length ? f.rules[i] * H : last + (i - f.rules.length + 1) * sp) - px * .24}))};
   }
   px = f.px ? f.px * W : (f.kind === "luecke" ? Math.max(Math.min(B, bh * 1.05), B * .8) : Math.min(B, bh * .95));
   if (!f.px && f.kind === "luecke"){ mctx.font = fontOf(style, px); const need = mctx.measureText(String(f.text).replace(/\s+/g, " ")).width + px * .3; if (need > bw) bw = Math.min(need, W * .96 - bx); }
@@ -1302,7 +1303,7 @@ Fülle diese Seite PERFEKT aus – wie ein sehr guter Schüler.
 4. Mehrere Linien untereinander zur selben Aufgabe = EIN Feld (art "linie").
 Antworte NUR mit JSON: {"felder":[{"aufgabe":"Nr.","art":"luecke|linie|feld|tabelle|kreuz","box_2d":[ymin,xmin,ymax,xmax],"text":"Antwort"}]}`, {images:[blob]});
   const fields = parseFields(r?.felder).map(f => snapField(f, G));
-  const F = it.fills[pid] = {fields, style:it.fillStyle || "hand", base:measureTextSize(G)};
+  const F = it.fills[pid] = {fields, style:"print", base:measureTextSize(G)};
   if (n === 0) ensureName(F, G);
   refresh();
   if (fields.length){ try { await selfCheck(it, pid, bmp, G); if (n === 0) ensureName(F, G); } catch (e){ console.warn("check", e); } }
@@ -1374,7 +1375,7 @@ function fillBar(it){
     : `<div class="grid2" style="margin-top:14px"><button class="btn" data-act="go" data-v="more">${ic("key", 17)}KI für Ausfüllen einrichten</button><button class="btn" data-act="pdf">${ic("download", 17)}Als PDF</button></div>`;
   const n = Object.values(it.fills).reduce((a, F) => a + (F?.fields?.length || 0), 0);
   return `<div class="card pad fillbar"><div class="fillhead"><span class="badge ok">${ic("check", 13, 3)}${n} Antworten eingetragen</span><span class="sp"></span>
-    <div class="seg"><button class="${(it.fillStyle || "hand") === "hand" ? "on" : ""}" data-act="fillStyle" data-s="hand" style="font-family:Caveat,cursive;font-size:17px">Handschrift</button><button class="${it.fillStyle === "print" ? "on" : ""}" data-act="fillStyle" data-s="print">Druck</button></div></div>
+    </div>
     <div class="fillacts"><button class="btn primary" data-act="pdf">${ic("download", 17)}Als PDF speichern</button>
     <button class="btn ${S.fillEdit ? "soft" : ""}" data-act="fillEdit">${ic(S.fillEdit ? "check" : "edit", 17)}${S.fillEdit ? "Fertig" : "Bearbeiten"}</button>
     <button class="btn" data-act="fillToggle">${ic("eye", 17)}${it.fillOn === false ? "Einblenden" : "Ausblenden"}</button>
@@ -1431,7 +1432,7 @@ function bindFillEdit(it){
 function fieldEditor(it, pid, f, isNew){
   S._fe = {it, pid, f, isNew};
   openModal(`<h3>${isNew ? "Neues Feld" : "Antwort bearbeiten"}</h3>
-    <textarea id="feText" style="margin-top:14px;min-height:110px;font-family:${(it.fillStyle || "hand") === "hand" ? "Caveat,cursive;font-size:22px" : "Inter"}" placeholder="Antwort…">${esc(f.text)}</textarea>
+    <textarea id="feText" style="margin-top:14px;min-height:110px;font-family:Inter" placeholder="Antwort…">${esc(f.text)}</textarea>
     ${isNew ? "" : `<label class="f">Schriftgröße</label><div class="seg" style="margin-top:6px"><button data-act="feSize" data-d="-1">A−</button><button data-act="feSize" data-d="0">Auto</button><button data-act="feSize" data-d="1">A+</button></div>`}
     <div class="mact"><button class="btn ghost danger" data-act="feDel">${ic("trash", 16)}Löschen</button><button class="btn primary" data-act="feSave">Übernehmen</button></div>`,
     () => { const wasNew = S._fe?.isNew; if (wasNew && !S._fe.f.text) it.fills[pid].fields = it.fills[pid].fields.filter(x => x !== f); S._fe = null; if (wasNew) renderDetail(); });
